@@ -1,0 +1,4 @@
+AzureActivity
+| where OperationNameValue =~ "Microsoft.Authorization/roleAssignments/write"
+| where ActivityStatusValue =~ "Success"
+| summarize TimeGenerated=max(TimeGenerated) by Caller, CallerIpAddress, ResourceId, CorrelationId

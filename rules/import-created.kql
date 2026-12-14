@@ -1,0 +1,4 @@
+LabWindows_CL
+| where Origin in ("GuestExport", "Manual") and EventID == 4720
+| summarize arg_max(TimeGenerated, *) by Computer, RecordId, EventTime
+| project TimeGenerated, EventTime, Computer, TargetAccount, RecordId

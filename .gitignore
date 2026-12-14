@@ -1,0 +1,7 @@
+*.csv
+*.evtx
+*.json
+*.log
+.env*
+private/
+*.tmp

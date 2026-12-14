@@ -1,0 +1,6 @@
+LabWindows_CL
+| where Origin in ("GuestExport", "Manual") and EventID == 4625
+| where isnotempty(SourceAddress) and SourceAddress !in ("-", "::1", "127.0.0.1")
+| summarize arg_max(TimeGenerated, *) by Computer, RecordId, EventTime
+| summarize TimeGenerated=max(TimeGenerated), Failures=count(), Accounts=make_set(TargetAccount, 20) by Computer, SourceAddress, WindowStart=bin(EventTime, 2m)
+| where Failures >= 6

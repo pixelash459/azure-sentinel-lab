@@ -1,0 +1,4 @@
+SecurityEvent
+| where EventID == 4625 and isnotempty(IpAddress) and IpAddress !in ("-", "::1", "127.0.0.1")
+| summarize Failures=count(), Accounts=make_set(TargetUserName, 20) by IpAddress, Computer, bin(TimeGenerated, 2m)
+| where Failures >= 6
