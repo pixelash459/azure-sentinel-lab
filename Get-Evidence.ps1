@@ -19,6 +19,6 @@ foreach ($name in 'role-assignment','import-created','import-failures') {
 $si="$root/providers/Microsoft.SecurityInsights"
 $results['Rules']=@((& $az rest -u "$si/alertRules?api-version=2024-03-01" --query "value[?kind=='Scheduled'].[properties.displayName,properties.enabled]" | ConvertFrom-Json) | ForEach-Object { [pscustomobject]@{Name=$_[0];Enabled=$_[1]} })
 if ($LASTEXITCODE) {throw 'Rule check failed'}
-$results['Incidents']=@((& $az rest -u "$si/incidents?api-version=2024-03-01" --query "value[].[properties.title,properties.status]" | ConvertFrom-Json) | Where-Object {$_[0] -like 'Lab -*'})
+$results['Incidents']=@((& $az rest -u "$si/incidents?api-version=2024-03-01" --query "value[].[properties.title,properties.status,properties.incidentNumber,properties.severity,properties.additionalData.alertsCount]" | ConvertFrom-Json) | Where-Object {$_[0] -like 'Lab -*'} | ForEach-Object { [pscustomobject]@{Title=$_[0];Status=$_[1];Number=$_[2];Severity=$_[3];Alerts=$_[4]} })
 if ($LASTEXITCODE) {throw 'Incident check failed'}
 $results|ConvertTo-Json -Depth 5

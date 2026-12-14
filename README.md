@@ -4,6 +4,10 @@ A Wazuh home lab ported to Microsoft Sentinel. Azure sends subscription activity
 
 ## Evidence from Azure
 
+Sentinel opened incident 1 on 14 December 2026 at 15:52 UTC. The scheduled Azure RBAC rule generated one Medium alert during lab setup. This was an expected administrative change.
+
+![Sentinel incident 1 with one Medium alert](evidence/incident.png)
+
 Two successful role assignment writes shared a correlation ID. The portal query below groups them without displaying the caller, IP address, subscription or correlation ID. These are administrative events during lab setup. A query match alone does not establish malicious activity or incident creation.
 
 ![Log Analytics showing two successful writes grouped into one row](evidence/role-writes.png)
