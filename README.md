@@ -2,6 +2,13 @@
 
 A Wazuh home lab ported to Microsoft Sentinel. Azure sends subscription activity continuously. The Windows 11 guest runs on demand, so I import selected events in batches and keep the original Windows timestamp.
 
+**Two of three scheduled rules produced incidents.** The [verification snapshot](evidence/verification.json) shows 50 Azure Activity records, five imported Windows records and one alert per incident. The third rule passed a synthetic threshold test. The guest records were below that threshold.
+
+| Incident | Detection | Severity | Interpretation |
+| --- | --- | --- | --- |
+| 1 | Azure role assignment | Medium | Expected lab administration |
+| 2 | Imported account creation | Low | Two historical records in one alert |
+
 ## Evidence from Azure
 
 Sentinel opened incident 1 on 14 December 2026 at 15:52 UTC. The scheduled Azure RBAC rule generated one Medium alert during lab setup. This was an expected administrative change.

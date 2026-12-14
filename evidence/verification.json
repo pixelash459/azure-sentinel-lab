@@ -1,0 +1,53 @@
+{
+    "CheckedUtc":  "2026-12-14T16:10:01.2583882Z",
+    "Activity":  [
+                     [
+                         50
+                     ]
+                 ],
+    "Imports":  [
+                    [
+                        "Manual",
+                        4625,
+                        3
+                    ],
+                    [
+                        "Manual",
+                        4720,
+                        2
+                    ]
+                ],
+    "role-assignment":  2,
+    "import-created":  2,
+    "import-failures":  0,
+    "Rules":  [
+                  {
+                      "Name":  "Lab - Azure role assignment created or updated",
+                      "Enabled":  true
+                  },
+                  {
+                      "Name":  "Lab - Failed Windows logon burst (imported)",
+                      "Enabled":  true
+                  },
+                  {
+                      "Name":  "Lab - Windows account created (imported)",
+                      "Enabled":  true
+                  }
+              ],
+    "Incidents":  [
+                      {
+                          "Title":  "Lab - Windows account created (imported)",
+                          "Status":  "New",
+                          "Number":  2,
+                          "Severity":  "Low",
+                          "Alerts":  1
+                      },
+                      {
+                          "Title":  "Lab - Azure role assignment created or updated",
+                          "Status":  "New",
+                          "Number":  1,
+                          "Severity":  "Medium",
+                          "Alerts":  1
+                      }
+                  ]
+}
