@@ -20,13 +20,15 @@ The second capture counts incoming Activity Log records by provider. Events incl
 
 The guest returned three failed logons (4625) and two account creations (4720). I transcribed event IDs, record IDs and timestamps to the nearest second, used endpoint1 as the lab label and interpreted the displayed times as India Standard Time. Account names and source addresses were absent from this view and remain blank. This batch uses the Manual origin. It cannot establish a shared source or meet the six-failure threshold.
 
+Azure Monitor accepted all five records. Collection metrics showed five received and zero dropped. Log Analytics returned three 4625 rows and two 4720 rows with the Manual label. The original record times predate the import. These were historical account changes, not newly created test users.
+
 ![Five Security log records displayed in the VMware guest](evidence/windows-records.png)
 
 Run [Get-Evidence.ps1](Get-Evidence.ps1) for 24-hour query counts, enabled rules and lab incidents. Query counts cover a longer window than scheduled alerts.
 
 ## Scheduled rules
 
-All three rules are enabled with a 15-minute frequency and lookback. The workbook **Sentinel lab - activity and imports** shows Azure activity, role changes and import batches by origin.
+All three rules run every 15 minutes. The Azure rule looks back 15 minutes. For Windows imports, [deployment](Set-Rules.ps1) scans one hour and selects rows ingested in the last 15 minutes to accommodate delays. The local rule files omit this scheduling filter for retrospective analysis. The workbook **Sentinel lab - activity and imports** shows Azure activity, role changes and import batches by origin.
 
 | Detection | Input | What to review |
 | --- | --- | --- |
