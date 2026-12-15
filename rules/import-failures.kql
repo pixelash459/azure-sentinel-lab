@@ -4,3 +4,4 @@ LabWindows_CL
 | summarize arg_max(TimeGenerated, *) by Computer, RecordId, EventTime
 | summarize TimeGenerated=max(TimeGenerated), Failures=count(), Accounts=make_set(TargetAccount, 20) by Computer, SourceAddress, WindowStart=bin(EventTime, 2m)
 | where Failures >= 6
+| extend TargetAccount=iff(array_length(Accounts) == 1, tostring(Accounts[0]), "")

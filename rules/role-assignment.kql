@@ -1,4 +1,5 @@
 AzureActivity
 | where OperationNameValue =~ "Microsoft.Authorization/roleAssignments/write"
 | where ActivityStatusValue =~ "Success"
+| extend ResourceId=coalesce(tostring(column_ifexists("_ResourceId", "")), ResourceId)
 | summarize TimeGenerated=max(TimeGenerated) by Caller, CallerIpAddress, ResourceId, CorrelationId

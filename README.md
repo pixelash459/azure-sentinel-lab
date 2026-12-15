@@ -1,62 +1,81 @@
 # Microsoft Sentinel detection lab
 
-A Wazuh home lab ported to Microsoft Sentinel. Azure sends subscription activity continuously. The Windows 11 guest runs on demand, so I import selected events in batches and keep the original Windows timestamp.
+I adapted two detections from my [Wazuh home SOC](https://github.com/pixelash459/soc-home-lab) and added an Azure role assignment rule. The lab combines continuous Azure Activity logs with Windows Security events imported from an on-demand VMware guest.
 
-**Two of three scheduled rules produced incidents.** The [verification snapshot](evidence/verification.json) shows 50 Azure Activity records, five imported Windows records and one alert per incident. The third rule passed a synthetic threshold test. The guest records were below that threshold.
+**Two of three rules raised incidents.** I investigated and closed incidents 1 and 2 as benign positives. A third incident repeated the Windows account alert. It did not come from the failed-logon rule.
 
-| Incident | Detection | Severity | Interpretation |
-| --- | --- | --- | --- |
-| 1 | Azure role assignment | Medium | Expected lab administration |
-| 2 | Imported account creation | Low | Two historical records in one alert |
+![Sentinel showing two closed cases, each with a benign positive classification and a comment](evidence/closures.png)
 
-## Evidence from Azure
+## Architecture
 
-Sentinel opened incident 1 on 14 December 2026 at 15:52 UTC. The scheduled Azure RBAC rule generated one Medium alert during lab setup. This was an expected administrative change.
+```mermaid
+flowchart LR
+    A[Azure Activity] -->|Diagnostic setting| B[AzureActivity]
+    W[Windows 11 guest] -->|Selected events| C[CSV]
+    C -->|Logs Ingestion API| D[LabWindows_CL]
+    B --> S[Sentinel scheduled rules]
+    D --> S
+    S --> I[Incident queue]
+    I -->|New lab cases| R[Assign and tag]
+```
 
-![Sentinel incident 1 with one Medium alert](evidence/incident.png)
+The initial CSV was transcribed from the guest console. The scripts support repeat exports. The guest has no continuous Azure connection.
 
-Two successful role assignment writes shared a correlation ID. The portal query below groups them without displaying the caller, IP address, subscription or correlation ID. These are administrative events during lab setup. A query match alone does not establish malicious activity or incident creation.
+## Incident 1 ? Azure role assignments
 
-![Log Analytics showing two successful writes grouped into one row](evidence/role-writes.png)
+**Medium ? Closed ? Benign Positive**
 
-The second capture counts incoming Activity Log records by provider. Events include intermediate states, so the total can exceed the number of completed actions.
+The alert covered three successful writes in the lab resource group on 14 December 2026. The two workspace grants went to service principals during Sentinel onboarding. A later grant gave the lab operator Monitoring Metrics Publisher on the import rule. I compared the grant times and scopes with the deployment before closing the case. The two workspace writes shared a correlation ID, explaining why the rule returned two grouped results for three writes.
 
-![Azure activity counts by provider and successful outcome](evidence/activity.png)
+![Incident 1 closure with the investigation findings from Sentinel](evidence/incident-1-triage.png)
 
-## Windows evidence
+[Initial alert](evidence/incident.png) ? [Workspace writes grouped by correlation](evidence/role-writes.png) ? [Activity by provider](evidence/activity.png)
 
-The guest returned three failed logons (4625) and two account creations (4720). I transcribed event IDs, record IDs and timestamps to the nearest second, used endpoint1 as the lab label and interpreted the displayed times as India Standard Time. Account names and source addresses were absent from this view and remain blank. This batch uses the Manual origin. It cannot establish a shared source or meet the six-failure threshold.
+## Incident 2 ? Windows account creation
 
-Azure Monitor accepted all five records. Collection metrics showed five received and zero dropped. Log Analytics returned three 4625 rows and two 4720 rows with the Manual label. The original record times predate the import. These were historical account changes, not newly created test users.
+**Low ? Closed ? Benign Positive**
 
-![Five Security log records displayed in the VMware guest](evidence/windows-records.png)
+Sentinel alerted on two event 4720 records at the time of import. The guest showed record 236 on 4 December and record 48 on 5 December. Both arrived in a single manual batch on 14 December at 16:00 UTC. I classified the replay as expected. The console view omitted account names, so I could not establish who created the accounts or verify their owners.
 
-Run [Get-Evidence.ps1](Get-Evidence.ps1) for 24-hour query counts, enabled rules and lab incidents. Query counts cover a longer window than scheduled alerts.
+![Incident 2 closure explaining the historical import and the limits of the evidence](evidence/incident-2-triage.png)
 
-## Scheduled rules
+**Follow-up on incident 3.** The second Windows alert referenced the same 16:00:33 UTC batch and the same two results after a scheduling change. I found only one imported batch. I left incident 3 open as a likely repeat. The [first verification snapshot](evidence/verification.json) predates that alert and both closures.
 
-All three rules run every 15 minutes. The Azure rule looks back 15 minutes. For Windows imports, [deployment](Set-Rules.ps1) scans one hour and selects rows ingested in the last 15 minutes to accommodate delays. The local rule files omit this scheduling filter for retrospective analysis. The workbook **Sentinel lab - activity and imports** shows Azure activity, role changes and import batches by origin.
+## Why the failed-logon rule stayed quiet
 
-| Detection | Input | What to review |
+VMware Tools was unavailable. I copied the event IDs, record IDs and displayed times from the [guest console](evidence/windows-records.png), used endpoint1 as the host label and interpreted the times as India Standard Time. I marked these rows Manual and left missing fields blank.
+
+The table contained three 4625 events with no source IP. The rule requires six distinct failures from the same address on the same host in one fixed two-minute bucket. The [KQL test](Test-Imports.ps1) passed with inline data. A real guest export through to a failed-logon incident remains unverified.
+
+![Log Analytics showing three failed logons and two account creations with no source IP](evidence/windows-coverage.png)
+
+## Rule configuration
+
+| Detection | MITRE ATT&CK | Entities |
 | --- | --- | --- |
-| [Azure RBAC write](rules/role-assignment.kql) | AzureActivity | Confirm the role, scope and caller were expected. |
-| [Failed logon burst](rules/import-failures.kql) | Imported 4625 | Six failures from one address on one computer in a fixed two-minute bucket. Adapted from Wazuh 100100. |
-| [Account created](rules/import-created.kql) | Imported 4720 | Check the original creation time and account. Adapted from Wazuh 100110. |
+| [Azure role assignment](rules/role-assignment.kql) | [T1098.003](https://attack.mitre.org/techniques/T1098/003/) Additional Cloud Roles | Caller account, caller IP, Azure resource |
+| [Failed Windows logons](rules/import-failures.kql) | [T1110](https://attack.mitre.org/techniques/T1110/) Brute Force | Host, source IP, target account when unambiguous |
+| [Windows account creation](rules/import-created.kql) | [T1136.001](https://attack.mitre.org/techniques/T1136/001/) Local Account | Host and target account |
 
-The Windows rules use LabWindows_CL. TimeGenerated records upload time and EventTime records the guest timestamp. Duplicate event keys are collapsed within a query. Replaying a batch in a later period can alert again. A burst crossing a bucket or upload boundary may be missed. Missing source addresses are excluded from the burst rule.
+The account rule assumes a standalone Windows guest. Domain controllers need separate handling. Missing fields cannot populate entities. The mappings were deployed after the original alerts.
 
-## Run the lab
+All three rules run every 15 minutes. Azure Activity uses a 15-minute lookback. The Windows rules scan an hour and select rows ingested in the last 15 minutes. EventTime preserves the source timestamp. TimeGenerated records the upload. Reimporting a batch can trigger another alert, and a burst crossing a time bucket or import boundary can be missed.
 
-Use an existing Sentinel workspace in UAE North with Azure CLI signed in. Review [workspace settings](Lab.ps1) and the workspace name in the original tests before deploying elsewhere.
+## Incident automation
 
-1. [Set-Import.ps1](Set-Import.ps1) creates the custom table and direct ingestion rule. Assign Monitoring Metrics Publisher to the importing identity on that rule only.
-2. [Set-Rules.ps1](Set-Rules.ps1) deploys both import rules. The Azure role rule is maintained separately as [KQL](rules/role-assignment.kql). [Set-Workbook.ps1](Set-Workbook.ps1) deploys the workbook.
-3. Run [Export-Events.ps1](Export-Events.ps1) in elevated Windows PowerShell inside the guest. It selects the latest 500 events across IDs 4625 and 4720. Review the CSV locally, keep only new rows and transfer it privately to the CLI host. The file contains machine, account and network identifiers.
-4. Run `./Import-Events.ps1 -Path <csv-path>` from the project directory. Use `-Sample` separately for a seven-row pipeline check. Sample rows cannot trigger either scheduled Windows rule.
-5. Check the workbook for the expected origin and counts. Check Sentinel incidents separately.
+[Set-Automation.ps1](Set-Automation.ps1) assigns new incidents whose titles start with `Lab - ` to the signed-in deployment operator and adds the `sentinel-lab` tag. The operator still investigates and closes the case. I verified the saved owner, condition and tag through Azure Resource Manager. The rule was added after the three incidents and has yet to process a new case.
 
-[Test-Queries.ps1](Test-Queries.ps1) checks the Azure query and two original SecurityEvent prototypes. [Test-Imports.ps1](Test-Imports.ps1) exercises both deployed Windows queries against inline records in Log Analytics. It tests duplicate handling, source grouping, the six-event threshold and sample exclusion. The prototypes require a native Windows connector and are not deployed.
+![Azure readback of the three rule mappings and the incident routing rule](evidence/configuration.png)
 
-## Scope and costs
+## Reproduce and verify
 
-The workspace uses 30-day retention and a 0.1 GB daily ingestion cap. The cap is not a billing limit. There is no Azure VM, Arc agent or Entra sign-in connector. For teardown, remove the subscription diagnostic setting sentinel-lab-activity separately, then review the lab resource group before deleting it.
+1. Select the intended Azure subscription and review the resource names in [Lab.ps1](Lab.ps1). This setup expects a Sentinel workspace in UAE North and subscription activity logs routed to it. The scripts update fixed resource IDs.
+2. Run [Set-Import.ps1](Set-Import.ps1) for the custom table and data collection rule. Grant the import identity Monitoring Metrics Publisher on that rule.
+3. Run [Set-Rules.ps1](Set-Rules.ps1), [Set-Workbook.ps1](Set-Workbook.ps1) and [Set-Automation.ps1](Set-Automation.ps1). Review [Get-Configuration.ps1](Get-Configuration.ps1) for the deployed settings. The [preview rule schema](https://learn.microsoft.com/en-us/azure/templates/microsoft.securityinsights/2025-10-01-preview/alertrules) exposes the sub-techniques.
+4. For existing guest events, run [Export-Events.ps1](Export-Events.ps1) in elevated Windows PowerShell. Review the latest 500 matching records, keep only new rows, and transfer the CSV privately. Keep raw records out of Git.
+5. On the CLI host, run `./Import-Events.ps1 -Path <csv-path>`. Use `-Manual` for transcriptions. The separate `-Sample` mode sends seven test rows that both Windows rules exclude.
+6. Compare workbook counts with [Get-Evidence.ps1](Get-Evidence.ps1). Its retrospective queries cover 24 hours. Check incident state separately. [Test-Queries.ps1](Test-Queries.ps1) covers the Azure rule and two undeployed SecurityEvent prototypes. [Test-Imports.ps1](Test-Imports.ps1) checks the custom table queries, duplicates, source grouping and sample exclusion.
+
+Run [Test-Csv.ps1](Test-Csv.ps1) for an offline CSV round trip with mock Windows events. It checks that the exporter and importer preserve the source address, account and event IDs. Use `-ValidateOnly` on the importer to inspect rows locally without uploading them. The exporter refuses to overwrite a file. Supply a fresh path with `-Path` for each run.
+
+The workspace has 30-day retention and a 0.1 GB daily ingestion cap. The cap does not guarantee a spending limit. Remove the subscription diagnostic setting separately when retiring the lab.
