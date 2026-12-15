@@ -2,7 +2,7 @@
 
 I adapted two detections from my [Wazuh home SOC](https://github.com/pixelash459/soc-home-lab) and added an Azure role assignment rule. The lab combines continuous Azure Activity logs with Windows Security events imported from an on-demand VMware guest.
 
-**Two of three rules raised incidents.** I investigated and closed incidents 1 and 2 as benign positives. A third incident repeated the Windows account alert. It did not come from the failed-logon rule.
+**Two of three rules raised incidents.** I closed three detection incidents. One was a duplicate of the Windows account alert. I used a separate manual case to verify automatic routing. The failed-logon rule has passed only synthetic testing.
 
 ![Sentinel showing two closed cases, each with a benign positive classification and a comment](evidence/closures.png)
 
@@ -39,7 +39,24 @@ Sentinel alerted on two event 4720 records at the time of import. The guest show
 
 ![Incident 2 closure explaining the historical import and the limits of the evidence](evidence/incident-2-triage.png)
 
-**Follow-up on incident 3.** The second Windows alert referenced the same 16:00:33 UTC batch and the same two results after a scheduling change. I found only one imported batch. I left incident 3 open as a likely repeat. The [first verification snapshot](evidence/verification.json) predates that alert and both closures.
+## Follow-up on incident 3
+
+**Closed | Benign Positive | Duplicate of incident 2**
+
+I matched both alerts to the same two historical event 4720 records. The table contained one manual batch, and both alerts reported two results with the same start and end timestamp. I documented the duplicate in Sentinel, applied `duplicate-of-2` and closed the case. The [initial snapshot](evidence/verification.json) predates the repeat.
+
+| 14 December 2026, UTC | Evidence |
+| --- | --- |
+| 16:00:33 | The import script set TimeGenerated for the batch. |
+| 16:06:53 | Log Analytics recorded ingestion, about six minutes later. |
+| 16:08:28 | Azure Activity recorded a successful write to the account-creation rule. |
+| 16:08:41 | The first alert matched two rows. Incident 2 opened at 16:09:31. |
+| 16:09:46 | [Commit 47be7a7](https://github.com/pixelash459/azure-sentinel-lab/commit/47be7a7) recorded the change in Git. |
+| 16:23:47 | The second alert matched two rows. Incident 3 opened at 16:23:56. |
+
+The two one-hour query windows ended at 16:03:37 and 16:18:37. Both covered the upload timestamp and both queries used the 15-minute ingestion filter. The update fell inside that interval. The overlap helps explain why the same rows were eligible twice. The timestamps alone cannot prove that saving the rule forced an immediate rerun. [Microsoft's scheduling documentation](https://learn.microsoft.com/en-us/azure/sentinel/scheduled-rules-overview) distinguishes the initial run from subsequent scheduled runs.
+
+**Investigation takeaway.** Deduplicating by record ID within a query cannot prevent a later run from matching the same record. Check source IDs and ingestion times before counting a second incident as new activity.
 
 ## Why the failed-logon rule stayed quiet
 
@@ -63,7 +80,11 @@ All three rules run every 15 minutes. Azure Activity uses a 15-minute lookback. 
 
 ## Incident automation
 
-[Set-Automation.ps1](Set-Automation.ps1) assigns new incidents whose titles start with `Lab - ` to the signed-in deployment operator and adds the `sentinel-lab` tag. The operator still investigates and closes the case. I verified the saved owner, condition and tag through Azure Resource Manager. The rule was added after the three incidents and has yet to process a new case.
+[Set-Automation.ps1](Set-Automation.ps1) assigns new incidents whose titles start with `Lab - ` to the signed-in deployment operator and adds the `sentinel-lab` tag. The operator still investigates and closes the case. I verified the saved owner, condition and tag through Azure Resource Manager. I tested the rule on 15 December 2026 with incident 4, a manual informational case. I created it at 08:01:11 UTC without an owner or tags. The first read showed neither. The next read showed the expected owner and tag with a modification time of 08:01:15. I closed the test case. It had zero alerts and is excluded from detection counts.
+
+[Get-Triage.ps1](Get-Triage.ps1) reads the two cases from Azure and compares the owner with the signed-in operator without displaying identity details.
+
+![Azure API readback showing the duplicate closure and successful assignment and tagging of the manual case](evidence/case-review.png)
 
 ![Azure readback of the three rule mappings and the incident routing rule](evidence/configuration.png)
 
